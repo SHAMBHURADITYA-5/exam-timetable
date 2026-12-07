@@ -44,6 +44,14 @@
         </select></label>
         <label>Holidays <input id="closed" size="24" placeholder="2026-12-25, 2027-01-01" autocomplete="off"></label>
       </div>
+      <p class="note">Have a list of rooms? Add a CSV file with <b>room</b> and <b>seats</b> columns, and the timetable
+        will say where each exam is.</p>
+      <div class="buttons">
+        <label class="button" for="rooms">Choose a rooms file</label>
+        <input class="unseen" type="file" id="rooms" accept=".csv,.txt,text/csv">
+        <button type="button" id="no-rooms" hidden>Remove the rooms</button>
+      </div>
+      <p class="note" id="rooms-note" role="status"></p>
       <div class="buttons">
         <button class="main" id="go">Make the timetable</button>
         <progress id="progress" max="1" value="0" hidden aria-label="Finding a timetable"></progress>

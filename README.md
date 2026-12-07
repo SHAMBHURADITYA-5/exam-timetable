@@ -16,6 +16,8 @@ Set the first date, the number of exam days, sessions a day, seats and holidays.
 
 An exam you move is pinned. So is any exam you pin yourself, say because a visiting examiner can only come on Tuesday. Run it again and the planner arranges everything else around the pinned exams. A pin belongs to a date and session, so it stays put if you add a holiday. Pins last until you unpin them, load another list or reload the page.
 
+Have more than one exam room? Add a second CSV file with `room` and `seats` columns. The seats in a session become all the rooms added together, and the timetable and both downloads say where each exam is. Exams can share a room. Each one gets a single room if it fits, and is split only if it doesn't, with students seated in roll-number order. Rooms are filled one exam at a time, largest first, so it isn't guaranteed to be the fewest splits possible.
+
 When you're happy, download the timetable or each student's own dates.
 
 **Your student list never leaves your computer.** There's no server. The page also tells the browser to block it from sending data anywhere.
@@ -55,10 +57,8 @@ Two exams in neighbouring slots cost 16 points per student, then 8, 4, 2 and 1 a
 
 ## What it doesn't do yet
 
-- Seats are one total for each session, not a list of rooms.
+- It doesn't know which rooms suit which exam, such as a computer lab.
 - It doesn't know about invigilators or about exams of different lengths.
-
-The first is listed under [Issues](https://github.com/SHAMBHURADITYA-5/exam-timetable/issues).
 
 ## Run it yourself
 
@@ -83,6 +83,7 @@ node src/bench.js path/to/Toronto 120
 | [solver.js](src/solver.js) | Finds the timetable |
 | [calendar.js](src/calendar.js) | Turns dates and holidays into exam sessions |
 | [files.js](src/files.js) | Reads and writes the CSV files |
+| [rooms.js](src/rooms.js) | Says which room each exam is in |
 | [app.js](src/app.js) | The page |
 
 MIT licence. I built this with AI coding tools.

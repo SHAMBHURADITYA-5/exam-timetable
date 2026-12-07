@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pinSlots, readDates, sessions } from "../src/calendar.js";
-import { readEntries, rows, toCsv } from "../src/files.js";
+import { readEntries, readRooms, rows, toCsv } from "../src/files.js";
+import { planRooms, roomOfStudent } from "../src/rooms.js";
 import { sampleEntries } from "../src/sample.js";
 import { buildProblem, moveCheck, random, report, score, slotsNeeded, solve } from "../src/solver.js";
 
@@ -213,4 +214,71 @@ test("a pin follows its date when the calendar changes", () => {
   assert.deepEqual(pinSlots(sessions({ ...ok, start: "2027-01-05" }), pins, ["A", "B"]), [[1, 1]]);
   assert.throws(() => pinSlots(sessions({ ...ok, closed: ["2027-01-05"] }), pins, ["A", "B"]), /B is pinned/);
   assert.throws(() => pinSlots(sessions({ ...ok, perDay: 1 }), pins, ["A", "B"]), /B is pinned/);
+});
+
+const used = (list) => list.map((r) => `${r.name}:${r.count}`);
+
+test("rooms are read with or without headings", () => {
+  const want = [{ name: "Hall", seats: 120 }, { name: "R1", seats: 50 }];
+  assert.deepEqual(readRooms("room,seats\nHall,120\nR1,50\n"), want);
+  assert.deepEqual(readRooms("Capacity;Room name\n120;Hall\n50;R1"), want);
+  assert.deepEqual(readRooms("Hall,120\nR1,50"), want);
+});
+
+test("a rooms file with a mistake in it is an error", () => {
+  assert.throws(() => readRooms(""), /empty/);
+  assert.throws(() => readRooms("room,seats\n"), /no rows/);
+  assert.throws(() => readRooms("room,floor\nHall,1"), /"seats" column/);
+  assert.throws(() => readRooms("room,seats\nHall,many"), /Row 2/);
+  assert.throws(() => readRooms("room,seats\nHall,0"), /Row 2/);
+  assert.throws(() => readRooms("room,seats\nHall,10\nHall,20"), /twice/);
+});
+
+test("an exam takes one room if it can, the one that fits best", () => {
+  const rooms = [{ name: "Big", seats: 100 }, { name: "Small", seats: 40 }, { name: "Mid", seats: 60 }];
+  const p = { size: [55] };
+  assert.deepEqual(used(planRooms(p, [0], rooms)[0]), ["Mid:55"]);
+});
+
+test("an exam too big for any room is split over as few as possible", () => {
+  const rooms = [30, 50, 50, 30].map((seats, i) => ({ name: `R${i}`, seats }));
+  assert.deepEqual(used(planRooms({ size: [120] }, [0], rooms)[0]), ["R1:50", "R2:50", "R0:20"]);
+});
+
+test("exams at the same time never overfill a room, and sessions start empty", () => {
+  const rooms = [{ name: "A", seats: 50 }, { name: "B", seats: 50 }];
+  const size = [40, 35, 25, 90];
+  const placed = planRooms({ size }, [0, 0, 0, 1], rooms);
+  const filled = {};
+  placed.slice(0, 3).flat().forEach((r) => (filled[r.name] = (filled[r.name] ?? 0) + r.count));
+  assert.deepEqual(filled, { A: 50, B: 50 });
+  placed.forEach((list, e) => assert.equal(list.reduce((n, r) => n + r.count, 0), size[e]));
+  assert.deepEqual(used(placed[3]), ["A:50", "B:40"]);
+});
+
+test("students with no seat are left without a room", () => {
+  const placed = planRooms({ size: [30, 30] }, [0, 0], [{ name: "A", seats: 40 }]);
+  assert.equal(placed.flat().reduce((n, r) => n + r.count, 0), 40);
+});
+
+test("a split exam seats students in roll-number order", () => {
+  const p = buildProblem(["s10", "s2", "s1"].map((s) => [s, "A"]));
+  const rooms = roomOfStudent(p, [[{ name: "X", count: 2 }, { name: "Y", count: 1 }]]);
+  assert.deepEqual([...rooms[0]], [["s1", "X"], ["s2", "X"], ["s10", "Y"]]);
+});
+
+test("every student in a full college gets a room", () => {
+  const p = buildProblem(sampleEntries());
+  const rooms = [90, 60, 60, 50].map((seats, i) => ({ name: `R${i}`, seats }));
+  const { slotOf, short } = solve(p, { slots: 24, seats: 260, steps: 20000 });
+  assert.equal(short, 0);
+  const placed = planRooms(p, slotOf, rooms);
+  const seats = roomOfStudent(p, placed);
+  p.exams.forEach((_, e) => assert.equal(seats[e].size, p.size[e]));
+  const filled = new Map();
+  placed.forEach((list, e) => list.forEach((r) => {
+    const key = `${slotOf[e]} ${r.name}`;
+    filled.set(key, (filled.get(key) ?? 0) + r.count);
+  }));
+  for (const [key, n] of filled) assert.ok(n <= rooms.find((r) => key.endsWith(` ${r.name}`)).seats, key);
 });

@@ -59,6 +59,31 @@ export function readEntries(text) {
   return pairs;
 }
 
+/** Read the list of exam rooms. Returns { name, seats } for each. */
+export function readRooms(text) {
+  const table = rows(text);
+  if (!table.length) throw new Error("The rooms file is empty.");
+  let name = table[0].findIndex((h) => /^(room|hall)/i.test(h));
+  let seats = table[0].findIndex((h) => /^(seat|capacity)/i.test(h));
+  let firstRow = 1;
+  if (Number(table[0][1]) > 0 || (name < 0 && seats < 0)) {
+    [name, seats, firstRow] = [0, 1, 0]; // no headings, even if the first room is called "Hall"
+  } else if (name < 0 || seats < 0) {
+    throw new Error(`The rooms file needs a "room" column and a "seats" column. It has: ${table[0].join(", ")}.`);
+  }
+  const rooms = new Map();
+  for (let i = firstRow; i < table.length; i++) {
+    const [room, count] = [table[i][name], Number(table[i][seats])];
+    if (!room || !Number.isInteger(count) || count < 1) {
+      throw new Error(`Row ${i + 1} of the rooms file needs a room and a number of seats: "${table[i].join(", ")}".`);
+    }
+    if (rooms.has(room)) throw new Error(`Room ${room} is in the rooms file twice.`);
+    rooms.set(room, count);
+  }
+  if (!rooms.size) throw new Error("The rooms file has headings but no rows under them.");
+  return [...rooms].map(([name, seats]) => ({ name, seats }));
+}
+
 /** Write rows as CSV. A cell that a spreadsheet would run as a formula gets a leading quote mark. */
 export function toCsv(table) {
   const cell = (value) => {

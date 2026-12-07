@@ -1,7 +1,8 @@
 // The page: choose a list, set the dates, then check and adjust the timetable.
 
 import { pinSlots, readDates, sessions, showDate } from "./calendar.js";
-import { readEntries, toCsv } from "./files.js";
+import { readEntries, readRooms, toCsv } from "./files.js";
+import { planRooms, roomOfStudent } from "./rooms.js";
 import { sampleEntries } from "./sample.js";
 import { buildProblem, moveCheck, report, slotsNeeded } from "./solver.js";
 
@@ -10,9 +11,10 @@ const $ = (id) => document.getElementById(id);
 const many = (n, one, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
 
 let problem = null;
-let plan = null; // { slots, seats, slotOf }
+let plan = null; // { slots, seats, rooms, slotOf }
 let picked = -1;
 let worker = null;
+let rooms = null; // [{ name, seats }], or null when only a total is given
 const pins = new Map(); // exam -> { date, name }, kept from one run to the next
 
 function note(id, text, bad = false) {
@@ -56,6 +58,33 @@ $("sample").addEventListener("click", () => load(sampleEntries(), "Made-up colle
 
 // Step 2
 
+/** With a list of rooms, the seats in a session are all its rooms added together. */
+function useRooms(list, text = "", bad = false) {
+  rooms = list;
+  $("seats").disabled = Boolean(list);
+  $("seats").value = list ? list.reduce((sum, r) => sum + r.seats, 0) : "";
+  $("no-rooms").hidden = !list;
+  note("rooms-note", text, bad);
+}
+
+$("rooms").addEventListener("change", async () => {
+  const [file] = $("rooms").files;
+  if (!file) return;
+  stop();
+  try {
+    const list = readRooms(await file.text());
+    useRooms(list, `${file.name}: ${many(list.length, "room")}. Press Make the timetable to use them.`);
+  } catch (error) {
+    useRooms(null, error.message, true);
+  }
+  $("rooms").value = "";
+});
+
+$("no-rooms").addEventListener("click", () => {
+  stop();
+  useRooms(null, "Rooms removed. Press Make the timetable to run it without them.");
+});
+
 const inTwoWeeks = new Date(Date.now() + 14 * 86400000);
 $("start").value = [
   inTwoWeeks.getFullYear(),
@@ -94,7 +123,7 @@ function readForm() {
       : "there are not enough seats";
     throw new Error(`You have ${many(slots.length, "session")} and need at least ${need.slots}, because ${why}. Add exam days.`);
   }
-  return { slots, seats, fixed: pinSlots(slots, pins, problem.exams) };
+  return { slots, seats, rooms, fixed: pinSlots(slots, pins, problem.exams) };
 }
 
 $("form").addEventListener("submit", (event) => {
@@ -130,7 +159,7 @@ $("form").addEventListener("submit", (event) => {
       note("when-note", data.error, true);
       return;
     }
-    plan = { slots: form.slots, seats: form.seats, slotOf: data.result.slotOf };
+    plan = { slots: form.slots, seats: form.seats, rooms: form.rooms, slotOf: data.result.slotOf };
     picked = -1;
     note("when-note", "");
     $("result").hidden = false;
@@ -236,6 +265,7 @@ function show() {
   if (picked >= 0) $("pin").textContent = `${pins.has(picked) ? "Unpin" : "Pin"} ${problem.exams[picked]}`;
   $("unpin-all").hidden = !pins.size;
   if (pins.size) $("unpin-all").textContent = `Unpin all (${pins.size})`;
+  const placed = plan.rooms && planRooms(problem, plan.slotOf, plan.rooms);
   const here = plan.slots.map(() => []);
   plan.slotOf.forEach((s, e) => here[s].push(e));
 
@@ -250,6 +280,7 @@ function show() {
     const list = make("div", { className: "exams" });
     for (const e of here[i].sort((a, b) => problem.size[b] - problem.size[a])) {
       const pinned = pins.has(e);
+      const details = [problem.size[e], pinned && "pinned", placed && roomNames(placed[e])];
       const button = make("button", {
         type: "button",
         id: `exam-${e}`,
@@ -260,7 +291,7 @@ function show() {
           show();
           $(`exam-${e}`).focus();
         },
-      }, problem.exams[e], make("small", { textContent: pinned ? `${problem.size[e]}, pinned` : problem.size[e] }));
+      }, problem.exams[e], make("small", { textContent: details.filter(Boolean).join(", ") }));
       button.setAttribute("aria-pressed", String(e === picked));
       list.append(button);
     }
@@ -272,6 +303,11 @@ function show() {
   if (focusOn >= 0) $(`exam-${focusOn}`).focus({ preventScroll: true });
 }
 
+/** "R1 + R2", for an exam that is split over two rooms. */
+function roomNames(list) {
+  return list.map((r) => r.name).join(" + ") || "no room";
+}
+
 function save(name, table) {
   const url = URL.createObjectURL(new Blob(["﻿", toCsv(table)], { type: "text/csv" }));
   make("a", { href: url, download: name }).click();
@@ -280,21 +316,24 @@ function save(name, table) {
 
 $("save-exams").addEventListener("click", () => {
   const order = [...problem.exams.keys()].sort((a, b) => plan.slotOf[a] - plan.slotOf[b]);
+  const placed = plan.rooms && planRooms(problem, plan.slotOf, plan.rooms);
   save("exam-timetable.csv", [
-    ["exam", "date", "session", "students"],
+    ["exam", "date", "session", "students", ...(placed ? ["rooms"] : [])],
     ...order.map((e) => {
       const s = plan.slots[plan.slotOf[e]];
-      return [problem.exams[e], s.date, s.name, problem.size[e]];
+      const where = placed ? [placed[e].map((r) => `${r.name} (${r.count})`).join(" + ") || "no room"] : [];
+      return [problem.exams[e], s.date, s.name, problem.size[e], ...where];
     }),
   ]);
 });
 
 $("save-students").addEventListener("click", () => {
-  const table = [["student", "exam", "date", "session"]];
+  const seats = plan.rooms && roomOfStudent(problem, planRooms(problem, plan.slotOf, plan.rooms));
+  const table = [["student", "exam", "date", "session", ...(seats ? ["room"] : [])]];
   for (const { name, exams } of problem.students) {
     for (const e of [...exams].sort((a, b) => plan.slotOf[a] - plan.slotOf[b])) {
       const s = plan.slots[plan.slotOf[e]];
-      table.push([name, problem.exams[e], s.date, s.name]);
+      table.push([name, problem.exams[e], s.date, s.name, ...(seats ? [seats[e].get(name) || "no room"] : [])]);
     }
   }
   save("student-exam-dates.csv", table);
