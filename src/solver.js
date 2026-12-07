@@ -120,13 +120,22 @@ export function moveCheck(problem, slotOf, exam, to, seats = Infinity) {
   return { clash, short: Math.max(0, used - seats) };
 }
 
-/** A quick first draft: place the hardest exam next, in the first slot that fits. */
-export function draft(problem, slots, seats = Infinity) {
+/**
+ * A quick first draft: place the hardest exam next, in the first slot that fits.
+ * `pins` are [exam, slot] pairs that are placed first and never reconsidered.
+ */
+export function draft(problem, slots, seats = Infinity, pins = []) {
   const n = problem.exams.length;
   const slotOf = new Int32Array(n).fill(-1);
   const used = new Float64Array(slots);
   const blocked = Array.from({ length: n }, () => new Set());
-  for (let step = 0; step < n; step++) {
+  function place(e, s) {
+    slotOf[e] = s;
+    used[s] += problem.size[e];
+    for (const o of problem.near[e]) blocked[o].add(s);
+  }
+  for (const [e, s] of pins) place(e, s);
+  for (let step = pins.length; step < n; step++) {
     let pick = -1;
     for (let e = 0; e < n; e++) {
       if (slotOf[e] >= 0) continue;
@@ -145,26 +154,30 @@ export function draft(problem, slots, seats = Infinity) {
       }
       if (bad < bestBad) [best, bestBad] = [s, bad];
     }
-    slotOf[pick] = best;
-    used[best] += problem.size[pick];
-    for (const o of problem.near[pick]) blocked[o].add(best);
+    place(pick, best);
   }
   return slotOf;
 }
 
 /**
  * Improve a draft by simulated annealing. Stops after `seconds`, or after `steps` if given,
- * which makes the result repeatable.
+ * which makes the result repeatable. Exams in `pins`, as [exam, slot] pairs, never move.
  */
-export function solve(problem, { slots, seats = Infinity, times = null, seconds = 10, steps = 0, seed = 1, onProgress } = {}) {
+export function solve(problem, { slots, seats = Infinity, times = null, pins = [], seconds = 10, steps = 0, seed = 1, onProgress } = {}) {
   const n = problem.exams.length;
   if (!Number.isInteger(slots) || slots < 1) throw new Error("The number of slots must be 1 or more.");
   const tooBig = problem.size.findIndex((s) => s > seats);
   if (tooBig >= 0) {
     throw new Error(`${problem.exams[tooBig]} has ${problem.size[tooBig]} students, more than the ${seats} seats.`);
   }
+  const fixed = new Uint8Array(n);
+  for (const [e, s] of pins) {
+    if (!(e >= 0 && e < n && s >= 0 && s < slots)) throw new Error("An exam is pinned to a session that does not exist.");
+    fixed[e] = 1;
+  }
+  const stuck = ([x]) => fixed[x];
   const rand = random(seed);
-  const slotOf = draft(problem, slots, seats);
+  const slotOf = draft(problem, slots, seats, pins);
   const clock = Int32Array.from({ length: slots }, (_, s) => (times ? times[s] : s));
   const weight = new Float64Array(clock[slots - 1] - clock[0] + 1);
   for (let g = 0; g < weight.length; g++) weight[g] = g === 0 ? CLASH : (GAP_COST[g] ?? 0);
@@ -220,6 +233,7 @@ export function solve(problem, { slots, seats = Infinity, times = null, seconds 
     let total = 0;
     for (let i = 0; i < 200; i++) {
       const moves = chain(Math.floor(rand() * n), Math.floor(rand() * slots));
+      if (moves.some(stuck)) continue;
       let d = 0;
       for (const [x, to] of moves) d += move(x, to);
       for (const [x, , back] of moves.reverse()) move(x, back);
@@ -258,6 +272,10 @@ export function solve(problem, { slots, seats = Infinity, times = null, seconds 
         ];
       } else {
         moves = chain(e, to);
+      }
+      if (moves.some(stuck)) {
+        if (fixed[e]) continue;
+        moves = [[e, to, slotOf[e]]]; // a pin breaks the group, so try this exam on its own
       }
       let d = 0;
       for (const [x, dest] of moves) d += move(x, dest);

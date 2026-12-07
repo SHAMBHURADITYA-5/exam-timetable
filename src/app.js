@@ -1,6 +1,6 @@
 // The page: choose a list, set the dates, then check and adjust the timetable.
 
-import { readDates, sessions, showDate } from "./calendar.js";
+import { pinSlots, readDates, sessions, showDate } from "./calendar.js";
 import { readEntries, toCsv } from "./files.js";
 import { sampleEntries } from "./sample.js";
 import { buildProblem, moveCheck, report, slotsNeeded } from "./solver.js";
@@ -13,6 +13,7 @@ let problem = null;
 let plan = null; // { slots, seats, slotOf }
 let picked = -1;
 let worker = null;
+const pins = new Map(); // exam -> { date, name }, kept from one run to the next
 
 function note(id, text, bad = false) {
   $(id).textContent = text;
@@ -31,6 +32,7 @@ function load(pairs, from) {
   stop();
   problem = buildProblem(pairs);
   plan = null;
+  pins.clear();
   $("result").hidden = true;
   $("when").hidden = false;
   note("list-note", `${from}: ${many(problem.students.length, "student")} and ${many(problem.exams.length, "exam")}.`);
@@ -92,7 +94,7 @@ function readForm() {
       : "there are not enough seats";
     throw new Error(`You have ${many(slots.length, "session")} and need at least ${need.slots}, because ${why}. Add exam days.`);
   }
-  return { slots, seats };
+  return { slots, seats, fixed: pinSlots(slots, pins, problem.exams) };
 }
 
 $("form").addEventListener("submit", (event) => {
@@ -128,7 +130,7 @@ $("form").addEventListener("submit", (event) => {
       note("when-note", data.error, true);
       return;
     }
-    plan = { ...form, slotOf: data.result.slotOf };
+    plan = { slots: form.slots, seats: form.seats, slotOf: data.result.slotOf };
     picked = -1;
     note("when-note", "");
     $("result").hidden = false;
@@ -139,11 +141,42 @@ $("form").addEventListener("submit", (event) => {
   };
   worker.postMessage({
     problem,
-    options: { slots: form.slots.length, seats: form.seats, times: form.slots.map((s) => s.time), seconds: SECONDS },
+    options: {
+      slots: form.slots.length,
+      seats: form.seats,
+      times: form.slots.map((s) => s.time),
+      pins: form.fixed,
+      seconds: SECONDS,
+    },
   });
 });
 
 // Step 3
+
+/** A run that is still going knows nothing about a change made by hand, so end it. */
+function stopForChange() {
+  if (!worker) return;
+  stop();
+  note("when-note", "Stopped, because you changed the timetable. Press Make the timetable to run it again.");
+}
+
+function pin(exam) {
+  const { date, name } = plan.slots[plan.slotOf[exam]];
+  pins.set(exam, { date, name });
+}
+
+$("pin").addEventListener("click", () => {
+  stopForChange();
+  if (pins.has(picked)) pins.delete(picked);
+  else pin(picked);
+  show();
+});
+
+$("unpin-all").addEventListener("click", () => {
+  stopForChange();
+  pins.clear();
+  show();
+});
 
 function seatsShort() {
   const used = new Array(plan.slots.length).fill(0);
@@ -159,7 +192,7 @@ function showSummary() {
     r.clash ? `${many(r.clash, "student has", "students have")} two exams at once.` : "No student has two exams at once.",
   ];
   if (short) parts.push(`${many(short, "more seat is", "more seats are")} needed.`);
-  if (r.clash || short) parts.push("Add exam days, or move exams below.");
+  if (r.clash || short) parts.push(`Add exam days, or ${pins.size ? "move or unpin" : "move"} exams below.`);
   parts.push(
     `Out of ${many(total, "student")}, ${many(r.sameDay, "has", "have")} two exams in one day and ` +
       `${many(r.nextDay, "has", "have")} exams two days running.`,
@@ -178,7 +211,9 @@ function moveButton(slot) {
     className: trouble.length ? "move bad" : "move",
     textContent: trouble.length ? `Move here (${trouble.join(", ")})` : "Move here",
     onclick: () => {
+      stopForChange();
       plan.slotOf[picked] = slot;
+      pin(picked);
       show();
     },
   });
@@ -194,8 +229,13 @@ function show() {
     "picked",
     picked >= 0
       ? `${problem.exams[picked]} shares students with ${many(shares.size, "other exam")}, marked in yellow.`
-      : "Choose an exam to see which others share its students, or to move it.",
+      : "Choose an exam to see which others share its students, or to move it. An exam you move is pinned, " +
+          "so it stays there when you make the timetable again.",
   );
+  $("pin").hidden = picked < 0;
+  if (picked >= 0) $("pin").textContent = `${pins.has(picked) ? "Unpin" : "Pin"} ${problem.exams[picked]}`;
+  $("unpin-all").hidden = !pins.size;
+  if (pins.size) $("unpin-all").textContent = `Unpin all (${pins.size})`;
   const here = plan.slots.map(() => []);
   plan.slotOf.forEach((s, e) => here[s].push(e));
 
@@ -209,17 +249,18 @@ function show() {
     }
     const list = make("div", { className: "exams" });
     for (const e of here[i].sort((a, b) => problem.size[b] - problem.size[a])) {
+      const pinned = pins.has(e);
       const button = make("button", {
         type: "button",
         id: `exam-${e}`,
-        className: shares.has(e) ? "exam shares" : "exam",
+        className: ["exam", shares.has(e) && "shares", pinned && "pinned"].filter(Boolean).join(" "),
         title: many(problem.size[e], "student"),
         onclick: () => {
           picked = picked === e ? -1 : e;
           show();
           $(`exam-${e}`).focus();
         },
-      }, problem.exams[e], make("small", { textContent: problem.size[e] }));
+      }, problem.exams[e], make("small", { textContent: pinned ? `${problem.size[e]}, pinned` : problem.size[e] }));
       button.setAttribute("aria-pressed", String(e === picked));
       list.append(button);
     }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readDates, sessions } from "../src/calendar.js";
+import { pinSlots, readDates, sessions } from "../src/calendar.js";
 import { readEntries, rows, toCsv } from "../src/files.js";
 import { sampleEntries } from "../src/sample.js";
 import { buildProblem, moveCheck, random, report, score, slotsNeeded, solve } from "../src/solver.js";
@@ -155,4 +155,62 @@ test("sessions refuse nonsense", () => {
   assert.throws(() => sessions({ ...ok, days: 0 }), /days/);
   assert.throws(() => sessions({ ...ok, days: 2.5 }), /days/);
   assert.throws(() => sessions({ ...ok, skip: [0, 1, 2, 3, 4, 5, 6] }), /open/);
+});
+
+test("pinned exams stay put and the rest are arranged as well as they can be", () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const rand = random(seed);
+    const list = [];
+    for (let s = 0; s < 12; s++) for (let e = 0; e < 6; e++) if (rand() < 0.4) list.push([`s${s}`, `e${e}`]);
+    const p = buildProblem(list);
+    const n = p.exams.length;
+    const slots = 7;
+    const pins = [[0, 3], [1, 4]];
+    let best = Infinity;
+    for (let code = 0; code < slots ** n; code++) {
+      const t = Array.from({ length: n }, (_, i) => Math.floor(code / slots ** i) % slots);
+      if (pins.some(([e, s]) => t[e] !== s)) continue;
+      const r = score(p, t);
+      if (r.clashes === 0) best = Math.min(best, r.spread);
+    }
+    // One short run can stop a little short of the best, so take the best of five.
+    const runs = [1, 2, 3, 4, 5].map((k) => solve(p, { slots, pins, steps: 20000, seed: k }));
+    for (const r of runs) {
+      assert.deepEqual([r.slotOf[0], r.slotOf[1]], [3, 4], `seed ${seed}`);
+      assert.equal(r.clashes, 0, `seed ${seed}`);
+    }
+    assert.equal(Math.min(...runs.map((r) => r.spread)), best, `seed ${seed}`);
+  }
+});
+
+test("pins hold in a full college, with seats", () => {
+  const p = buildProblem(sampleEntries());
+  const pins = [[0, 7], [1, 15], [2, 0]];
+  const r = solve(p, { slots: 24, seats: 260, pins, steps: 20000 });
+  for (const [e, s] of pins) assert.equal(r.slotOf[e], s);
+  assert.equal(r.clashes, 0);
+  assert.equal(r.short, 0);
+  assert.equal(r.cost, r.spread);
+});
+
+test("two exams pinned together stay together, and the clash is reported", () => {
+  const p = buildProblem(pairs("ann A B C"));
+  const r = solve(p, { slots: 3, pins: [[0, 1], [1, 1]], steps: 500 });
+  assert.deepEqual([r.slotOf[0], r.slotOf[1]], [1, 1]);
+  assert.notEqual(r.slotOf[2], 1);
+  assert.equal(r.clashes, 1);
+});
+
+test("a pin outside the timetable is an error", () => {
+  const p = buildProblem(pairs("ann A B"));
+  assert.throws(() => solve(p, { slots: 2, pins: [[0, 2]], steps: 10 }), /pinned/);
+});
+
+test("a pin follows its date when the calendar changes", () => {
+  const pins = new Map([[1, { date: "2027-01-05", name: "Afternoon" }]]);
+  const ok = { start: "2027-01-04", days: 4, perDay: 2 };
+  assert.deepEqual(pinSlots(sessions(ok), pins, ["A", "B"]), [[1, 3]]);
+  assert.deepEqual(pinSlots(sessions({ ...ok, start: "2027-01-05" }), pins, ["A", "B"]), [[1, 1]]);
+  assert.throws(() => pinSlots(sessions({ ...ok, closed: ["2027-01-05"] }), pins, ["A", "B"]), /B is pinned/);
+  assert.throws(() => pinSlots(sessions({ ...ok, perDay: 1 }), pins, ["A", "B"]), /B is pinned/);
 });

@@ -12,7 +12,11 @@ Give it a list of who sits which exam. It makes a timetable where nobody has two
 
 You need a CSV file with a `student` column and an `exam` column, one row for each exam a student sits. No file handy? There's a made-up college with 876 students built in.
 
-Set the first date, the number of exam days, sessions a day, seats and holidays. Ten seconds later you'll have a timetable. Pick any exam to see which others share its students, then move it if you like. The page says what a move would break before you make it. When you're happy, download the timetable or each student's own dates.
+Set the first date, the number of exam days, sessions a day, seats and holidays. Ten seconds later you'll have a timetable. Pick any exam to see which others share its students, then move it if you like. The page says what a move would break before you make it.
+
+An exam you move is pinned. So is any exam you pin yourself, say because a visiting examiner can only come on Tuesday. Run it again and the planner arranges everything else around the pinned exams. A pin belongs to a date and session, so it stays put if you add a holiday. Pins last until you unpin them, load another list or reload the page.
+
+When you're happy, download the timetable or each student's own dates.
 
 **Your student list never leaves your computer.** There's no server. The page also tells the browser to block it from sending data anywhere.
 
@@ -52,10 +56,9 @@ Two exams in neighbouring slots cost 16 points per student, then 8, 4, 2 and 1 a
 ## What it doesn't do yet
 
 - Seats are one total for each session, not a list of rooms.
-- Running it again forgets the exams you moved by hand.
 - It doesn't know about invigilators or about exams of different lengths.
 
-The first two are listed under [Issues](https://github.com/SHAMBHURADITYA-5/exam-timetable/issues).
+The first is listed under [Issues](https://github.com/SHAMBHURADITYA-5/exam-timetable/issues).
 
 ## Run it yourself
 

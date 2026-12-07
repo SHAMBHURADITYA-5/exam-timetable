@@ -65,6 +65,7 @@ tbody tr:last-child > * { border-bottom: 1.5px solid var(--rule); }
 .exam.shares { background: var(--marker); border-color: #d9b91c; }
 .exam[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 .exam[aria-pressed="true"] small { color: #d5def5; }
+.exam.pinned { border: 2px solid var(--red); }
 .move { display: block; margin-top: .4rem; padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; font-size: .9rem; }
 .move:hover { background: none; }
 .move.bad { color: var(--red); }
@@ -82,6 +83,6 @@ tbody tr:last-child > * { border-bottom: 1.5px solid var(--rule); }
   .sheet { padding: 0; }
   .row { padding: 0; margin: 0; }
   header, footer, .buttons, .note, .step, .move, section:not(#result) { display: none !important; }
-  .exam, .exam.shares, .exam[aria-pressed="true"] { border: 1px solid #999; background: none; color: #000; }
+  .exam, .exam.shares, .exam.pinned, .exam[aria-pressed="true"] { border: 1px solid #999; background: none; color: #000; }
   tr { break-inside: avoid; }
 }

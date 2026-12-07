@@ -27,6 +27,23 @@ export function sessions({ start, days, perDay, skip = [0], closed = [] }) {
   return out;
 }
 
+/**
+ * Where each pinned exam goes: [exam, slot] pairs. A pin is a date and a session name, not a slot
+ * number, so it stays on its day when the start date or the holidays change.
+ */
+export function pinSlots(slots, pins, exams) {
+  return [...pins].map(([exam, pin]) => {
+    const slot = slots.findIndex((s) => s.date === pin.date && s.name === pin.name);
+    if (slot < 0) {
+      throw new Error(
+        `${exams[exam]} is pinned to ${showDate(pin.date)}, ${pin.name}, which is not one of your sessions now. ` +
+          "Unpin it below, or change the dates back.",
+      );
+    }
+    return [exam, slot];
+  });
+}
+
 /** Read "2026-12-25, 2027-01-01" as a list of dates. */
 export function readDates(text) {
   return text.split(/[\s,;]+/).filter(Boolean).map((part) => {
