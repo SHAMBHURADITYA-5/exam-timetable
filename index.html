@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'">
+<meta name="description" content="Make a college exam timetable with no clashes. The student list never leaves your computer.">
+<title>Exam timetable planner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%2316266b'/%3E%3Cpath d='M5 0v16' stroke='%23e0566f'/%3E%3Cpath d='M7 5h7M7 8h7M7 11h7' stroke='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/style.css">
+<script type="module" src="src/app.js"></script>
+</head>
+<body>
+<main class="sheet">
+  <header class="row">
+    <h1>Make an exam timetable where nobody has two exams at once</h1>
+    <p class="lead">Give it a list of who sits which exam. It finds a timetable with no clashes and spreads out
+      each student’s exams. Your list stays on this computer.</p>
+  </header>
+
+  <section class="row" aria-labelledby="h-list">
+    <span class="step" aria-hidden="true">1</span>
+    <h2 id="h-list">Choose your list</h2>
+    <p>A CSV file with a <b>student</b> column and an <b>exam</b> column, one row for each exam a student sits.</p>
+    <div class="buttons">
+      <label class="button" for="file">Choose a file</label>
+      <input class="unseen" type="file" id="file" accept=".csv,.txt,text/csv">
+      <button type="button" id="sample">Use a made-up college</button>
+    </div>
+    <p class="note" id="list-note" role="status"></p>
+  </section>
+
+  <section class="row" aria-labelledby="h-when" id="when" hidden>
+    <span class="step" aria-hidden="true">2</span>
+    <h2 id="h-when">Set the dates</h2>
+    <form id="form" novalidate>
+      <div class="fields">
+        <label>First exam <input type="date" id="start"></label>
+        <label>Exam days <input type="number" id="days" min="1" max="120" value="12"></label>
+        <label>Sessions a day <select id="per-day"><option>1<option selected>2<option>3</select></label>
+        <label>Seats per session <input type="number" id="seats" min="1" placeholder="No limit"></label>
+        <label>No exams on <select id="skip">
+          <option value="0">Sunday<option value="0,6">Saturday and Sunday<option value="5">Friday<option value="">Any day is fine
+        </select></label>
+      </div>
+      <div class="buttons">
+        <button class="main" id="go">Make the timetable</button>
+        <progress id="progress" max="1" value="0" hidden aria-label="Finding a timetable"></progress>
+      </div>
+    </form>
+    <p class="note" id="when-note" role="status"></p>
+  </section>
+
+  <section class="row" aria-labelledby="h-table" id="result" hidden>
+    <span class="step" aria-hidden="true">3</span>
+    <h2 id="h-table">Check it and move things</h2>
+    <p id="summary"></p>
+    <p class="note" id="picked" role="status"></p>
+    <div class="scroll"><table id="table"></table></div>
+    <div class="buttons">
+      <button class="main" type="button" id="save-exams">Download the timetable</button>
+      <button type="button" id="save-students">Download each student’s dates</button>
+      <button type="button" id="print">Print</button>
+    </div>
+  </section>
+
+  <footer class="row">
+    <p><a href="https://github.com/SHAMBHURADITYA-5/exam-timetable">How it works, and how close it gets to the best known timetables</a></p>
+  </footer>
+</main>
+</body>
+</html>

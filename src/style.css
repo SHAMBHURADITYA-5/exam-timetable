@@ -1,0 +1,87 @@
+/* A ruled exam answer booklet: pale paper, blue ink, a red margin, a yellow highlighter. */
+:root {
+  --desk: #d9e4e8;
+  --paper: #fbfdfd;
+  --rule: #bfd3e6;
+  --ink: #16266b;
+  --soft: #4c5880;
+  --red: #c2304b;
+  --marker: #ffe66d;
+  --margin: 5.5rem;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  font: 1.0625rem/1.5 "Gill Sans", "Gill Sans Nova", "Gill Sans MT", Calibri, "Trebuchet MS", sans-serif;
+}
+.sheet {
+  max-width: 68rem;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 3rem 2rem 3rem 0;
+  background: linear-gradient(var(--red), var(--red)) calc(var(--margin) - 1.25rem) 0 / 2px 100% no-repeat var(--paper);
+}
+.row { position: relative; padding-left: calc(var(--margin) + .75rem); margin-bottom: 3rem; }
+.step { position: absolute; left: 0; top: -.2rem; width: calc(var(--margin) - 1.25rem); text-align: center; color: var(--red); font-size: 2rem; line-height: 1.2; }
+h1 { max-width: 30ch; margin: 0 0 1rem; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; font-weight: 600; text-wrap: balance; }
+h2 { margin: 0 0 .5rem; font-size: 1.5rem; line-height: 1.2; font-weight: 600; }
+p { max-width: 42rem; margin: 0 0 1rem; }
+.lead { font-size: 1.25rem; line-height: 1.45; }
+.note { color: var(--soft); min-height: 1.5em; }
+.note.bad { color: var(--red); font-weight: 600; }
+a { color: inherit; }
+
+.buttons { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 1.25rem 0 .75rem; }
+button, .button, input, select { font: inherit; color: inherit; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--paper); }
+button, .button { padding: .45rem 1rem; cursor: pointer; }
+button:hover, .button:hover { background: #e8eff8; }
+.main { background: var(--ink); color: #fff; }
+.main:hover { background: #26398c; }
+:focus-visible, .button:has(+ :focus-visible) { outline: 3px solid var(--red); outline-offset: 2px; }
+.unseen { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.fields { display: flex; flex-wrap: wrap; gap: 1rem 1.25rem; }
+.fields label { display: grid; gap: .2rem; color: var(--soft); }
+input, select { padding: .4rem .5rem; min-height: 2.5rem; }
+input[type="number"] { width: 8rem; }
+progress { accent-color: var(--ink); width: 14rem; }
+
+.button + .unseen + button { margin: 0; }
+.button:has(+ .unseen) { background: var(--ink); color: #fff; }
+.button:has(+ .unseen):hover { background: #26398c; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; white-space: nowrap; }
+thead th { padding: .25rem .5rem; }
+tbody th, td { padding: .5rem; border-top: 1.5px solid var(--rule); vertical-align: top; }
+tbody tr:last-child > * { border-bottom: 1.5px solid var(--rule); }
+.exams { display: flex; flex-wrap: wrap; gap: .35rem; min-height: 2rem; }
+.exam { padding: .1rem .5rem; border: 1px solid var(--rule); background: #fff; font-variant-numeric: tabular-nums; }
+.exam small { color: var(--soft); margin-left: .35rem; font-size: .8rem; }
+.exam.shares { background: var(--marker); border-color: #d9b91c; }
+.exam[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.exam[aria-pressed="true"] small { color: #d5def5; }
+.move { display: block; margin-top: .4rem; padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; font-size: .9rem; }
+.move:hover { background: none; }
+.move.bad { color: var(--red); }
+
+@media (max-width: 40rem) {
+  :root { --margin: 3.25rem; }
+  .sheet { padding: 2rem 1rem 2rem 0; }
+  .row { padding-left: calc(var(--margin) - .25rem); }
+  .step { font-size: 1.4rem; top: 0; }
+  .lead { font-size: 1.125rem; }
+  tbody th { white-space: normal; }
+}
+@media print {
+  body, .sheet { background: none; }
+  .sheet { padding: 0; }
+  .row { padding: 0; margin: 0; }
+  header, footer, .buttons, .note, .step, .move, section:not(#result) { display: none !important; }
+  .exam, .exam.shares, .exam[aria-pressed="true"] { border: 1px solid #999; background: none; color: #000; }
+  tr { break-inside: avoid; }
+}

@@ -1,0 +1,265 @@
+// The page: choose a list, set the dates, then check and adjust the timetable.
+
+import { sessions, showDate } from "./calendar.js";
+import { readEntries, toCsv } from "./files.js";
+import { sampleEntries } from "./sample.js";
+import { buildProblem, moveCheck, report, slotsNeeded } from "./solver.js";
+
+const SECONDS = 10;
+const $ = (id) => document.getElementById(id);
+const many = (n, one, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
+
+let problem = null;
+let plan = null; // { slots, seats, slotOf }
+let picked = -1;
+let worker = null;
+
+function note(id, text, bad = false) {
+  $(id).textContent = text;
+  $(id).classList.toggle("bad", bad);
+}
+
+function make(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// Step 1
+
+function load(pairs, from) {
+  stop();
+  problem = buildProblem(pairs);
+  plan = null;
+  $("result").hidden = true;
+  $("when").hidden = false;
+  note("list-note", `${from}: ${many(problem.students.length, "student")} and ${many(problem.exams.length, "exam")}.`);
+  note("when-note", "");
+}
+
+$("file").addEventListener("change", async () => {
+  const [file] = $("file").files;
+  if (!file) return;
+  try {
+    load(readEntries(await file.text()), file.name);
+  } catch (error) {
+    stop();
+    $("when").hidden = $("result").hidden = true;
+    note("list-note", error.message, true);
+  }
+  $("file").value = ""; // so choosing the same file again after fixing it works
+});
+
+$("sample").addEventListener("click", () => load(sampleEntries(), "Made-up college"));
+
+// Step 2
+
+const inTwoWeeks = new Date(Date.now() + 14 * 86400000);
+$("start").value = [
+  inTwoWeeks.getFullYear(),
+  String(inTwoWeeks.getMonth() + 1).padStart(2, "0"),
+  String(inTwoWeeks.getDate()).padStart(2, "0"),
+].join("-");
+
+function stop() {
+  worker?.terminate();
+  worker = null;
+  $("progress").hidden = true;
+  $("go").textContent = "Make the timetable";
+}
+
+/** Read the form, or throw an error that says what to change. */
+function readForm() {
+  const seatsText = $("seats").value.trim();
+  const seats = $("seats").validity.badInput ? NaN : seatsText === "" ? Infinity : Number(seatsText);
+  if (!(seats >= 1)) throw new Error("Seats per session must be a number, or empty for no limit.");
+  const slots = sessions({
+    start: $("start").value,
+    days: Number($("days").value),
+    perDay: Number($("per-day").value),
+    skip: $("skip").value.split(",").filter(Boolean).map(Number),
+  });
+  const big = problem.size.findIndex((s) => s > seats);
+  if (big >= 0) {
+    throw new Error(`${problem.exams[big]} has ${many(problem.size[big], "student")}, more than your ${many(seats, "seat")}.`);
+  }
+  const need = slotsNeeded(problem, seats);
+  if (slots.length < need.slots) {
+    const why =
+      need.slots === need.busiest ? `one student has ${many(need.busiest, "exam")}`
+      : need.slots === need.group ? `${need.group} of the exams all share students with each other`
+      : "there are not enough seats";
+    throw new Error(`You have ${many(slots.length, "session")} and need at least ${need.slots}, because ${why}. Add exam days.`);
+  }
+  return { slots, seats };
+}
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (worker) {
+    stop();
+    note("when-note", "Stopped.");
+    return;
+  }
+  let form;
+  try {
+    form = readForm();
+  } catch (error) {
+    note("when-note", error.message, true);
+    return;
+  }
+  note("when-note", `Trying timetables for ${SECONDS} seconds.`);
+  $("go").textContent = "Stop";
+  $("progress").value = 0;
+  $("progress").hidden = false;
+  worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  worker.onerror = () => {
+    stop();
+    note("when-note", "The planner could not start in this browser. Try a current Chrome, Firefox or Safari.", true);
+  };
+  worker.onmessage = ({ data }) => {
+    if (data.progress !== undefined) {
+      $("progress").value = data.progress;
+      return;
+    }
+    stop();
+    if (data.error) {
+      note("when-note", data.error, true);
+      return;
+    }
+    plan = { ...form, slotOf: data.result.slotOf };
+    picked = -1;
+    note("when-note", "");
+    $("result").hidden = false;
+    show();
+    $("result").scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  };
+  worker.postMessage({
+    problem,
+    options: { slots: form.slots.length, seats: form.seats, times: form.slots.map((s) => s.time), seconds: SECONDS },
+  });
+});
+
+// Step 3
+
+function seatsShort() {
+  const used = new Array(plan.slots.length).fill(0);
+  plan.slotOf.forEach((s, e) => (used[s] += problem.size[e]));
+  return used.reduce((sum, u) => sum + Math.max(0, u - plan.seats), 0);
+}
+
+function showSummary() {
+  const r = report(problem, plan.slotOf, plan.slots.map((s) => s.day));
+  const total = problem.students.length;
+  const short = seatsShort();
+  const parts = [
+    r.clash ? `${many(r.clash, "student has", "students have")} two exams at once.` : "No student has two exams at once.",
+  ];
+  if (short) parts.push(`${many(short, "more seat is", "more seats are")} needed.`);
+  if (r.clash || short) parts.push("Add exam days, or move exams below.");
+  parts.push(
+    `Out of ${many(total, "student")}, ${many(r.sameDay, "has", "have")} two exams in one day and ` +
+      `${many(r.nextDay, "has", "have")} exams two days running.`,
+  );
+  $("summary").textContent = parts.join(" ");
+}
+
+function moveButton(slot) {
+  const check = moveCheck(problem, plan.slotOf, picked, slot, plan.seats);
+  const trouble = [];
+  if (check.clash) trouble.push(`${check.clash} clash`);
+  if (check.short) trouble.push(many(check.short, "seat") + " short");
+  const where = `${showDate(plan.slots[slot].date)}, ${plan.slots[slot].name}`;
+  const button = make("button", {
+    type: "button",
+    className: trouble.length ? "move bad" : "move",
+    textContent: trouble.length ? `Move here (${trouble.join(", ")})` : "Move here",
+    onclick: () => {
+      plan.slotOf[picked] = slot;
+      show();
+    },
+  });
+  button.setAttribute("aria-label", `Move ${problem.exams[picked]} to ${where}. ${trouble.join(", ")}`);
+  return button;
+}
+
+function show() {
+  showSummary();
+  const focusOn = picked;
+  const shares = new Set(picked >= 0 ? problem.near[picked] : []);
+  note(
+    "picked",
+    picked >= 0
+      ? `${problem.exams[picked]} shares students with ${many(shares.size, "other exam")}, marked in yellow.`
+      : "Choose an exam to see which others share its students, or to move it.",
+  );
+  const here = plan.slots.map(() => []);
+  plan.slotOf.forEach((s, e) => here[s].push(e));
+
+  const names = [...new Set(plan.slots.map((s) => s.name))];
+  const head = make("thead", {}, make("tr", {}, make("th", { scope: "col", textContent: "Date" }),
+    ...names.map((n) => make("th", { scope: "col", textContent: n }))));
+  const body = make("tbody");
+  plan.slots.forEach((slot, i) => {
+    if (i % names.length === 0) {
+      body.append(make("tr", {}, make("th", { scope: "row", textContent: showDate(slot.date) })));
+    }
+    const list = make("div", { className: "exams" });
+    for (const e of here[i].sort((a, b) => problem.size[b] - problem.size[a])) {
+      const button = make("button", {
+        type: "button",
+        id: `exam-${e}`,
+        className: shares.has(e) ? "exam shares" : "exam",
+        title: many(problem.size[e], "student"),
+        onclick: () => {
+          picked = picked === e ? -1 : e;
+          show();
+          $(`exam-${e}`).focus();
+        },
+      }, problem.exams[e], make("small", { textContent: problem.size[e] }));
+      button.setAttribute("aria-pressed", String(e === picked));
+      list.append(button);
+    }
+    const cell = make("td", {}, list);
+    if (picked >= 0 && plan.slotOf[picked] !== i) cell.append(moveButton(i));
+    body.lastChild.append(cell);
+  });
+  $("table").replaceChildren(head, body);
+  if (focusOn >= 0) $(`exam-${focusOn}`).focus({ preventScroll: true });
+}
+
+function save(name, table) {
+  const url = URL.createObjectURL(new Blob(["﻿", toCsv(table)], { type: "text/csv" }));
+  make("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$("save-exams").addEventListener("click", () => {
+  const order = [...problem.exams.keys()].sort((a, b) => plan.slotOf[a] - plan.slotOf[b]);
+  save("exam-timetable.csv", [
+    ["exam", "date", "session", "students"],
+    ...order.map((e) => {
+      const s = plan.slots[plan.slotOf[e]];
+      return [problem.exams[e], s.date, s.name, problem.size[e]];
+    }),
+  ]);
+});
+
+$("save-students").addEventListener("click", () => {
+  const table = [["student", "exam", "date", "session"]];
+  for (const { name, exams } of problem.students) {
+    for (const e of [...exams].sort((a, b) => plan.slotOf[a] - plan.slotOf[b])) {
+      const s = plan.slots[plan.slotOf[e]];
+      table.push([name, problem.exams[e], s.date, s.name]);
+    }
+  }
+  save("student-exam-dates.csv", table);
+});
+
+$("print").addEventListener("click", () => {
+  picked = -1;
+  show();
+  window.print();
+});
