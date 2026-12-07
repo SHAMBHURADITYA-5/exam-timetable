@@ -8,7 +8,7 @@ const NAMES = { 1: ["Exam"], 2: ["Morning", "Afternoon"], 3: ["Morning", "Aftern
  * Nights count as one empty session and a skipped day as a whole day of them, so the solver
  * knows that Monday evening to Tuesday morning is a rest and Monday morning to evening is not.
  */
-export function sessions({ start, days, perDay, skip = [0] }) {
+export function sessions({ start, days, perDay, skip = [0], closed = [] }) {
   const first = Date.parse(`${start}T00:00:00Z`);
   if (Number.isNaN(first)) throw new Error("Choose the date of the first exam.");
   if (!Number.isInteger(days) || days < 1 || days > 120) throw new Error("Exam days must be between 1 and 120.");
@@ -17,13 +17,25 @@ export function sessions({ start, days, perDay, skip = [0] }) {
   const out = [];
   for (let day = 0, used = 0; used < days; day++) {
     const date = new Date(first + day * DAY);
-    if (skip.includes(date.getUTCDay())) continue;
+    const iso = date.toISOString().slice(0, 10);
+    if (skip.includes(date.getUTCDay()) || closed.includes(iso)) continue;
     used++;
     for (let i = 0; i < perDay; i++) {
-      out.push({ date: date.toISOString().slice(0, 10), name: NAMES[perDay][i], day, time: day * (perDay + 1) + i });
+      out.push({ date: iso, name: NAMES[perDay][i], day, time: day * (perDay + 1) + i });
     }
   }
   return out;
+}
+
+/** Read "2026-12-25, 2027-01-01" as a list of dates. */
+export function readDates(text) {
+  return text.split(/[\s,;]+/).filter(Boolean).map((part) => {
+    const date = new Date(`${part}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(part) || Number.isNaN(date.getTime()) || !date.toISOString().startsWith(part)) {
+      throw new Error(`"${part}" is not a date. Write holidays like 2026-12-25.`);
+    }
+    return part;
+  });
 }
 
 /** "Mon 4 Jan" in the reader's own language. */

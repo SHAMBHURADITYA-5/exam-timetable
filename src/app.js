@@ -1,6 +1,6 @@
 // The page: choose a list, set the dates, then check and adjust the timetable.
 
-import { sessions, showDate } from "./calendar.js";
+import { readDates, sessions, showDate } from "./calendar.js";
 import { readEntries, toCsv } from "./files.js";
 import { sampleEntries } from "./sample.js";
 import { buildProblem, moveCheck, report, slotsNeeded } from "./solver.js";
@@ -78,6 +78,7 @@ function readForm() {
     days: Number($("days").value),
     perDay: Number($("per-day").value),
     skip: $("skip").value.split(",").filter(Boolean).map(Number),
+    closed: readDates($("closed").value),
   });
   const big = problem.size.findIndex((s) => s > seats);
   if (big >= 0) {

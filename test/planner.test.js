@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sessions } from "../src/calendar.js";
+import { readDates, sessions } from "../src/calendar.js";
 import { readEntries, rows, toCsv } from "../src/files.js";
 import { sampleEntries } from "../src/sample.js";
 import { buildProblem, moveCheck, random, report, score, slotsNeeded, solve } from "../src/solver.js";
@@ -135,6 +135,18 @@ test("sessions skip Sundays and know how far apart they are", () => {
   assert.deepEqual(s.map((x) => x.date), ["2027-01-02", "2027-01-02", "2027-01-04", "2027-01-04"]);
   assert.deepEqual(s.map((x) => x.time), [0, 1, 6, 7]);
   assert.deepEqual(s.map((x) => x.day), [0, 0, 2, 2]);
+});
+
+test("holidays are skipped and count as rest", () => {
+  const s = sessions({ start: "2026-12-24", days: 2, perDay: 1, closed: readDates("2026-12-25, 2027-01-01") });
+  assert.deepEqual(s.map((x) => x.date), ["2026-12-24", "2026-12-26"]);
+  assert.deepEqual(s.map((x) => x.day), [0, 2]);
+});
+
+test("a holiday that is not a date is an error", () => {
+  assert.deepEqual(readDates(""), []);
+  assert.throws(() => readDates("25/12/2026"), /25\/12\/2026/);
+  assert.throws(() => readDates("2026-02-30"), /2026-02-30/);
 });
 
 test("sessions refuse nonsense", () => {
